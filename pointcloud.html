@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WebGL Point Cloud</title>
+
+<style>
+body{
+    margin:0;
+    background:black;
+    overflow:hidden;
+}
+
+canvas{
+    display:block;
+    width:100vw;
+    height:100vh;
+}
+</style>
+
+</head>
+
+<body>
+
+<canvas id="glcanvas"></canvas>
+
+<script>
+
+// ---------- 1. Vertex Shader ----------
+const vsSource = `
+attribute vec3 aVertexPosition;
+
+void main() {
+
+    float perspective = 1.0 + (aVertexPosition.z * 0.5);
+
+    gl_Position = vec4(
+        aVertexPosition.x / perspective,
+        aVertexPosition.y / perspective,
+        aVertexPosition.z,
+        1.0
+    );
+
+    gl_PointSize = 3.0;
+}
+`;
+
+
+// ---------- 2. Fragment Shader ----------
+const fsSource = `
+precision mediump float;
+
+void main() {
+    gl_FragColor = vec4(0.0, 1.0, 1.0, 1.0);
+}
+`;
+
+
+// ---------- 3. Setup Canvas ----------
+const canvas = document.getElementById("glcanvas");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const gl = canvas.getContext("webgl");
+
+if(!gl){
+    alert("WebGL not supported");
+}
+
+
+// ---------- 4. Shader Loader ----------
+function loadShader(gl,type,source){
+
+    const shader = gl.createShader(type);
+
+    gl.shaderSource(shader,source);
+    gl.compileShader(shader);
+
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){
+        console.error("Shader compile error:",
+        gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
+        return null;
+    }
+
+    return shader;
+}
+
+
+// ---------- 5. Create Shader Program ----------
+const vertexShader = loadShader(gl,gl.VERTEX_SHADER,vsSource);
+const fragmentShader = loadShader(gl,gl.FRAGMENT_SHADER,fsSource);
+
+const shaderProgram = gl.createProgram();
+
+gl.attachShader(shaderProgram,vertexShader);
+gl.attachShader(shaderProgram,fragmentShader);
+gl.linkProgram(shaderProgram);
+
+if(!gl.getProgramParameter(shaderProgram,gl.LINK_STATUS)){
+    console.error("Program link error:",
+    gl.getProgramInfoLog(shaderProgram));
+}
+
+gl.useProgram(shaderProgram);
+
+
+// ---------- 6. Generate Random Point Cloud ----------
+const numPoints = 10000;
+
+const positions = new Float32Array(numPoints * 3);
+
+for(let i=0;i<numPoints*3;i+=3){
+
+    let x = (Math.random()-0.5)*2.0;
+    let y = (Math.random()-0.5)*2.0;
+    let z = (Math.random()-0.5)*2.0;
+
+    let distance = Math.sqrt(x*x + y*y + z*z);
+
+    positions[i]   = (x/distance) * Math.random();
+    positions[i+1] = (y/distance) * Math.random();
+    positions[i+2] = (z/distance) * Math.random();
+}
+
+
+// ---------- 7. Create Buffer ----------
+const positionBuffer = gl.createBuffer();
+
+gl.bindBuffer(gl.ARRAY_BUFFER,positionBuffer);
+
+gl.bufferData(gl.ARRAY_BUFFER,positions,gl.STATIC_DRAW);
+
+
+// ---------- 8. Connect Buffer to Shader ----------
+const vertexPositionAttribute =
+gl.getAttribLocation(shaderProgram,"aVertexPosition");
+
+gl.enableVertexAttribArray(vertexPositionAttribute);
+
+gl.vertexAttribPointer(
+    vertexPositionAttribute,
+    3,
+    gl.FLOAT,
+    false,
+    0,
+    0
+);
+
+
+// ---------- 9. Draw ----------
+gl.viewport(0,0,canvas.width,canvas.height);
+
+gl.clearColor(0,0,0,1);
+gl.clear(gl.COLOR_BUFFER_BIT);
+
+gl.drawArrays(gl.POINTS,0,numPoints);
+
+</script>
+
+</body>
+</html>
